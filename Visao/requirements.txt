@@ -1,0 +1,14 @@
+tensorflow==2.19.1
+scikit-learn==1.6.1
+xgboost-cpu==3.4.1
+opencv-python-headless==4.11.0.86
+pandas>=2,<4
+Pillow>=10,<14
+regex
+pytesseract
+joblib
+fastapi
+uvicorn
+python-multipart
+matplotlib
+ipykernel
