@@ -47,6 +47,7 @@ class Predicao(BaseModel):
 
 class Resultado(BaseModel):
     modo: Modo
+    classe_indicada: str | None = None
     texto: Predicao | None = None
     imagem: Predicao | None = None
     concordam: bool | None = None
@@ -232,6 +233,9 @@ def classificar_imagem(imagem, modo):
                 resposta.imagem = prever_imagem(imagem)
     except (FileNotFoundError, ImportError) as erro:
         raise HTTPException(503, "Modelo ou dependência indisponível. Confira a instalação.") from erro
+    predicoes = [pred for pred in (resposta.texto, resposta.imagem) if pred is not None]
+    if predicoes:
+        resposta.classe_indicada = max(predicoes, key=lambda pred: pred.confianca).classe
     if resposta.texto is not None and resposta.imagem is not None:
         resposta.concordam = resposta.texto.classe == resposta.imagem.classe
     return resposta
