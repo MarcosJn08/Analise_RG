@@ -4,6 +4,8 @@ import os
 import pandas as pd
 import regex
 
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+
 
 def carregar_imagens(pasta_imagens):
     caminhos = []
@@ -29,22 +31,36 @@ def carregar_imagens(pasta_imagens):
     return caminhos
 
 
-def corrigir_orientacao(img):
+def redimensionar_para_ocr(img, max_lado=1600):
+    """Limita o maior lado da imagem para acelerar o OCR sem perda relevante."""
+
+    altura, largura = img.shape[:2]
+    maior_lado = max(altura, largura)
+    if maior_lado <= max_lado:
+        return img
+    escala = max_lado / maior_lado
+    nova_largura = max(1, round(largura * escala))
+    nova_altura = max(1, round(altura * escala))
+    return cv2.resize(img, (nova_largura, nova_altura), interpolation=cv2.INTER_AREA)
+
+
+def corrigir_orientacao(img, max_lado_deteccao=700):
     """Escolhe a rotação com mais palavras reconhecidas com confiança pelo OCR."""
 
+    miniatura = redimensionar_para_ocr(img, max_lado_deteccao)
     rotacoes = (
-        img,
-        cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE),
-        cv2.rotate(img, cv2.ROTATE_180),
-        cv2.rotate(img, cv2.ROTATE_90_COUNTERCLOCKWISE),
+        miniatura,
+        cv2.rotate(miniatura, cv2.ROTATE_90_CLOCKWISE),
+        cv2.rotate(miniatura, cv2.ROTATE_180),
+        cv2.rotate(miniatura, cv2.ROTATE_90_COUNTERCLOCKWISE),
     )
-    melhor_imagem = img
+    melhor_indice = 0
     melhor_pontuacao = 0
 
-    for candidata in rotacoes:
+    for indice, candidata in enumerate(rotacoes):
         try:
             dados = pytesseract.image_to_data(
-                candidata, lang="por+eng", output_type=pytesseract.Output.DICT
+                candidata, lang="por", output_type=pytesseract.Output.DICT
             )
         except pytesseract.TesseractError:
             continue
@@ -55,19 +71,40 @@ def corrigir_orientacao(img):
             if texto.strip()
         )
         if pontuacao > melhor_pontuacao:
-            melhor_imagem = candidata
+            melhor_indice = indice
             melhor_pontuacao = pontuacao
 
-    return melhor_imagem
+    if melhor_indice == 1:
+        return cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
+    if melhor_indice == 2:
+        return cv2.rotate(img, cv2.ROTATE_180)
+    if melhor_indice == 3:
+        return cv2.rotate(img, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return img
 
 
-def extrair_texto(img, corrigir_rotacao=True):
-    """Extrai texto com correção de orientação opcional."""
+def extrair_texto(img, termos=None, corrigir_rotacao=True):
+    """Extrai texto; na API, evita testar rotações quando já há termos suficientes."""
 
     cinza = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    if corrigir_rotacao:
-        cinza = corrigir_orientacao(cinza)
-    return pytesseract.image_to_string(cinza, lang="por+eng")
+    cinza = redimensionar_para_ocr(cinza, max_lado=1600)
+    if not corrigir_rotacao:
+        return pytesseract.image_to_string(cinza, lang="por+eng")
+
+    texto_inicial = None
+    if termos is not None:
+        texto_inicial = pytesseract.image_to_string(cinza, lang="por+eng")
+        texto_limpo = f" {limpar(texto_inicial)} "
+        encontrados = sum(
+            f" {limpar(termo)} " in texto_limpo for termo in termos
+        )
+        if encontrados >= 3:
+            return texto_inicial
+
+    orientada = corrigir_orientacao(cinza)
+    if orientada is cinza and texto_inicial is not None:
+        return texto_inicial
+    return pytesseract.image_to_string(orientada, lang="por+eng")
 
 
 def processar_imagem(caminho, label):
@@ -120,8 +157,6 @@ def obter_bag_palavras():
         "AGOSTO",
     }
 
-
-import regex
 
 def limpar(texto):
     return regex.sub(r"[^\w]+", " ", str(texto).lower()).strip()

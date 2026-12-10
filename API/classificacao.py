@@ -4,9 +4,16 @@ import base64
 import binascii
 import ipaddress
 import json
+import os
 import socket
+import threading
 from typing import Literal
 from urllib.parse import urlsplit
+
+os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("TF_NUM_INTRAOP_THREADS", "1")
+os.environ.setdefault("TF_NUM_INTEROP_THREADS", "1")
 
 import numpy as np
 import requests
@@ -22,12 +29,13 @@ app = FastAPI(title="Classificação de RG", version="1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET", "POST"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 Modo = Literal["texto", "imagem", "ambos"]
 LIMITE_BYTES = 10 * 1024 * 1024
 LIMITE_PIXELS = 25_000_000
+_INFERENCIA_LOCK = threading.Lock()
 
 
 class Predicao(BaseModel):
@@ -78,6 +86,7 @@ def decodificar_base64(valor):
             "data:image/webp;base64", "data:image/bmp;base64",
         }:
             raise HTTPException(422, "Data URI de imagem inválida.")
+    valor = "".join(valor.split())
     if len(valor) > ((LIMITE_BYTES + 2) // 3) * 4 + 4:
         raise HTTPException(413, "O arquivo deve ter até 10 MiB.")
     try:
@@ -156,7 +165,7 @@ def prever_texto(imagem):
     colunas = list(modelo.feature_names_in_)
     bgr = cv2.cvtColor(np.asarray(imagem), cv2.COLOR_RGB2BGR)
     try:
-        texto = extrair_texto(bgr, corrigir_rotacao=False)
+        texto = extrair_texto(bgr, termos=colunas)
     except (TesseractError, TesseractNotFoundError) as erro:
         raise HTTPException(503, "OCR indisponível. Confira a instalação do Tesseract.") from erro
     entrada = pd.DataFrame({"texto extraido": [texto]})
@@ -216,10 +225,11 @@ def classificar(entrada: EntradaJson):
 def classificar_imagem(imagem, modo):
     resposta = Resultado(modo=modo)
     try:
-        if modo in ("texto", "ambos"):
-            resposta.texto = prever_texto(imagem)
-        if modo in ("imagem", "ambos"):
-            resposta.imagem = prever_imagem(imagem)
+        with _INFERENCIA_LOCK:
+            if modo in ("texto", "ambos"):
+                resposta.texto = prever_texto(imagem)
+            if modo in ("imagem", "ambos"):
+                resposta.imagem = prever_imagem(imagem)
     except (FileNotFoundError, ImportError) as erro:
         raise HTTPException(503, "Modelo ou dependência indisponível. Confira a instalação.") from erro
     if resposta.texto is not None and resposta.imagem is not None:
