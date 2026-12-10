@@ -156,7 +156,7 @@ def prever_texto(imagem):
     colunas = list(modelo.feature_names_in_)
     bgr = cv2.cvtColor(np.asarray(imagem), cv2.COLOR_RGB2BGR)
     try:
-        texto = extrair_texto(bgr, termos=colunas)
+        texto = extrair_texto(bgr, corrigir_rotacao=False)
     except (TesseractError, TesseractNotFoundError) as erro:
         raise HTTPException(503, "OCR indisponível. Confira a instalação do Tesseract.") from erro
     entrada = pd.DataFrame({"texto extraido": [texto]})
