@@ -113,11 +113,9 @@ def baixar_url(url):
         raise HTTPException(502, "Não foi possível baixar a imagem da URL.") from erro
 
 
-def imagem_da_entrada(arquivo=None, url=None, base64_imagem=None):
-    if sum(valor is not None for valor in (arquivo, url, base64_imagem)) != 1:
-        raise HTTPException(422, "Envie apenas uma imagem: arquivo, URL ou Base64.")
-    if arquivo is not None:
-        return abrir_imagem(arquivo)
+def imagem_da_entrada(url=None, base64_imagem=None):
+    if (url is None) == (base64_imagem is None):
+        raise HTTPException(422, "Envie apenas uma imagem: URL ou Base64.")
     if url is not None:
         return abrir_imagem_bytes(baixar_url(url))
     return abrir_imagem_bytes(decodificar_base64(base64_imagem))
@@ -193,19 +191,17 @@ def saude():
     return {"status": "ok"}
 
 
-@app.post("/classificar", response_model=Resultado, response_model_exclude_none=True)
-def classificar(
-    arquivo: UploadFile | None = File(default=None, description="Imagem do documento"),
-    url: str | None = Form(default=None),
-    base64: str | None = Form(default=None),
+@app.post("/classificarArquivo", response_model=Resultado, response_model_exclude_none=True)
+def classificar_arquivo(
+    arquivo: UploadFile = File(description="Imagem do documento"),
     modo: Modo = Form(default="ambos"),
 ):
-    imagem = imagem_da_entrada(arquivo=arquivo, url=url, base64_imagem=base64)
+    imagem = abrir_imagem(arquivo)
     return classificar_imagem(imagem, modo)
 
 
-@app.post("/classificar/json", response_model=Resultado, response_model_exclude_none=True)
-def classificar_json(entrada: EntradaJson):
+@app.post("/classificar", response_model=Resultado, response_model_exclude_none=True)
+def classificar(entrada: EntradaJson):
     imagem = imagem_da_entrada(url=entrada.url, base64_imagem=entrada.base64)
     return classificar_imagem(imagem, entrada.modo)
 

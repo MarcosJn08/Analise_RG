@@ -9,12 +9,13 @@ https://colab.research.google.com/drive/1CuyhYUn36n6if4u_6W1YaicrLU1kSFHR?usp=sh
 
 ## Enviar imagens para a API
 
-`POST /classificar` aceita `multipart/form-data` com exatamente um campo de imagem:
-`arquivo` (upload), `url` (HTTPS público direto, sem redirecionamento) ou
-`base64` (texto Base64 ou data URI).
-O campo opcional `modo` pode ser `texto`, `imagem` ou `ambos` (padrão).
+`POST /classificarArquivo` recebe `multipart/form-data` com o campo obrigatório
+`arquivo` (upload da imagem). O campo opcional `modo` pode ser `texto`, `imagem`
+ou `ambos` (padrão).
 
-Para enviar URL ou Base64 em JSON, use `POST /classificar/json`:
+`POST /classificar` recebe JSON com exatamente um campo de imagem: `url`
+(HTTPS público direto, sem redirecionamento) ou `base64` (texto Base64 ou data
+URI). O campo opcional `modo` usa as mesmas opções:
 
 ```json
 {"url": "https://exemplo.com/documento.jpg", "modo": "texto"}
