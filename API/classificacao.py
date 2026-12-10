@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import numpy as np
 import requests
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
@@ -18,6 +19,12 @@ from Visao.dados import CLASSES, PASTA_MODELOS, PROJETO, redimensionar
 
 
 app = FastAPI(title="Classificação de RG", version="1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
 Modo = Literal["texto", "imagem", "ambos"]
 LIMITE_BYTES = 10 * 1024 * 1024
 LIMITE_PIXELS = 25_000_000
