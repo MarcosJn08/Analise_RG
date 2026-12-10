@@ -61,13 +61,24 @@ def corrigir_orientacao(img):
     return melhor_imagem
 
 
-def extrair_texto(img):
-    """Extrai texto da imagem com OCR."""
+def extrair_texto(img, termos=None):
+    """Extrai texto; na API, evita testar rotações quando já há termos suficientes."""
 
     cinza = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    cinza = corrigir_orientacao(cinza)
+    texto_inicial = None
+    if termos is not None:
+        texto_inicial = pytesseract.image_to_string(cinza, lang="por+eng")
+        texto_limpo = f" {limpar(texto_inicial)} "
+        encontrados = sum(
+            f" {limpar(termo)} " in texto_limpo for termo in termos
+        )
+        if encontrados >= 3:
+            return texto_inicial
 
-    return pytesseract.image_to_string(cinza, lang="por+eng")
+    orientada = corrigir_orientacao(cinza)
+    if orientada is cinza and texto_inicial is not None:
+        return texto_inicial
+    return pytesseract.image_to_string(orientada, lang="por+eng")
 
 
 def processar_imagem(caminho, label):
