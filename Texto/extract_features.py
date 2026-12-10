@@ -30,28 +30,35 @@ def carregar_imagens(pasta_imagens):
 
 
 def corrigir_orientacao(img):
-    """Corrige rotações de 90, 180 e 270 graus."""
+    """Escolhe a rotação com mais palavras reconhecidas com confiança pelo OCR."""
 
-    try:
-        dados = pytesseract.image_to_osd(
-            img, output_type=pytesseract.Output.DICT
+    rotacoes = (
+        img,
+        cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE),
+        cv2.rotate(img, cv2.ROTATE_180),
+        cv2.rotate(img, cv2.ROTATE_90_COUNTERCLOCKWISE),
+    )
+    melhor_imagem = img
+    melhor_pontuacao = 0
+
+    for candidata in rotacoes:
+        try:
+            dados = pytesseract.image_to_data(
+                candidata, lang="por+eng", output_type=pytesseract.Output.DICT
+            )
+        except pytesseract.TesseractError:
+            continue
+
+        pontuacao = sum(
+            max(float(confianca) - 50, 0)
+            for texto, confianca in zip(dados["text"], dados["conf"])
+            if texto.strip()
         )
+        if pontuacao > melhor_pontuacao:
+            melhor_imagem = candidata
+            melhor_pontuacao = pontuacao
 
-        angulo = dados["rotate"]
-
-        if angulo == 90:
-            img = cv2.rotate(img, cv2.ROTATE_90_CLOCKWISE)
-
-        elif angulo == 180:
-            img = cv2.rotate(img, cv2.ROTATE_180)
-
-        elif angulo == 270:
-            img = cv2.rotate(img, cv2.ROTATE_90_COUNTERCLOCKWISE)
-
-    except pytesseract.TesseractError:
-        pass
-
-    return img
+    return melhor_imagem
 
 
 def extrair_texto(img):
