@@ -62,7 +62,7 @@ def resultado_predicao(nome, probs):
 def carregar_modelo_texto():
     import joblib
 
-    return joblib.load(PROJETO / "Dataset" / "modelo_xgboost.joblib")
+    return joblib.load(PROJETO / "Texto" / "modelo_xgboost.joblib")
 
 
 def prever_texto(imagem):
@@ -70,21 +70,23 @@ def prever_texto(imagem):
     import pandas as pd
     from pytesseract import TesseractError, TesseractNotFoundError
 
-    from Dataset.extract_features import (
-        calcular_features_bag_palavras, extrair_texto, normalizar_imagem
-    )
+    from Texto.extract_features import extrair_texto, gerar_features_bag_palavras
 
     modelo = carregar_modelo_texto()
     bgr = cv2.cvtColor(np.asarray(imagem), cv2.COLOR_RGB2BGR)
     try:
-        normalizada, _, _ = normalizar_imagem(bgr)
-        texto = extrair_texto(normalizada)
+        texto = extrair_texto(bgr)
     except (TesseractError, TesseractNotFoundError) as erro:
         raise HTTPException(503, "OCR indisponível. Confira a instalação do Tesseract.") from erro
-    colunas = modelo.feature_names_in_.tolist()
-    sinais = calcular_features_bag_palavras(texto, colunas, erros=2)
-    entrada = pd.DataFrame([sinais], columns=colunas)
-    probs = modelo.predict_proba(entrada)[0]
+    colunas = list(modelo.feature_names_in_)
+    entrada = pd.DataFrame({"texto extraido": [texto]})
+    entrada = gerar_features_bag_palavras(entrada, colunas)[colunas]
+    probabilidades = modelo.predict_proba(entrada)[0]
+    # O treino usa 0=Invalido, 1=New_RG, 2=Old_RG; a API usa a ordem de CLASSES.
+    indices_classes = {0: 0, 1: 2, 2: 1}
+    probs = np.zeros(len(CLASSES))
+    for classe, probabilidade in zip(modelo.classes_, probabilidades):
+        probs[indices_classes[int(classe)]] = probabilidade
     return resultado_predicao("XGBoost", probs)
 
 
