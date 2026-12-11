@@ -3,8 +3,16 @@ import pytesseract
 import os
 import pandas as pd
 import regex
+from functools import lru_cache
 
 os.environ.setdefault("OMP_THREAD_LIMIT", "1")
+
+TERMOS_APROXIMADOS = frozenset({
+    "Instituto", "Identificação", "Carteira de Identidade", "Assinatura",
+    "Titular", "Registro Geral", "Polegar Direito", "DOC. ORIGEM",
+    "Órgão Expedidor", "Personal Number", "Nationality", "Card Issuer",
+    "Nome Social", "Social Name",
+})
 
 
 def carregar_imagens(pasta_imagens):
@@ -94,9 +102,9 @@ def extrair_texto(img, termos=None, corrigir_rotacao=True):
     texto_inicial = None
     if termos is not None:
         texto_inicial = pytesseract.image_to_string(cinza, lang="por+eng")
-        texto_limpo = f" {limpar(texto_inicial)} "
+        texto_limpo = limpar(texto_inicial)
         encontrados = sum(
-            f" {limpar(termo)} " in texto_limpo for termo in termos
+            termo_presente(texto_limpo, termo) for termo in termos
         )
         if encontrados >= 3:
             return texto_inicial
@@ -162,13 +170,30 @@ def limpar(texto):
     return regex.sub(r"[^\w]+", " ", str(texto).lower()).strip()
 
 
+@lru_cache(maxsize=32)
+def padrao_aproximado(termo_limpo):
+    # Termos maiores toleram até dois caracteres faltando, trocados ou extras.
+    erros = 2 if len(termo_limpo) > 12 else 1
+    return regex.compile(
+        rf"(?<!\w)(?:{regex.escape(termo_limpo)}){{e<={erros}}}(?!\w)"
+    )
+
+
+def termo_presente(texto_limpo, termo):
+    termo_limpo = limpar(termo)
+    if f" {termo_limpo} " in f" {texto_limpo} ":
+        return True
+    if termo not in TERMOS_APROXIMADOS:
+        return False
+    return padrao_aproximado(termo_limpo).search(texto_limpo) is not None
+
+
 def gerar_features_bag_palavras(df, bag_palavras):
     textos = df["texto extraido"].fillna("").map(limpar)
 
     for palavra in bag_palavras:
-        termo = limpar(palavra)
         df[palavra] = textos.map(
-            lambda texto: int(f" {termo} " in f" {texto} ")
+            lambda texto: int(termo_presente(texto, palavra))
         )
 
     return df
