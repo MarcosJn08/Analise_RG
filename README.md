@@ -26,3 +26,10 @@ URI). O campo opcional `modo` usa as mesmas opções:
 ```
 
 As imagens aceitas são JPEG, PNG, WebP e BMP, com limite de 10 MiB e 25 megapixels.
+
+O objeto `resultado` traz `concordam`, `classe_indicada`, `decisao` e
+`confianca`. Quando os dois modelos concordam, `decisao` vale `ambos` e a
+confiança é a média das duas. Quando divergem, a resposta indica o nome e a
+confiança do modelo com maior confiança. Em caso de empate, vale o modelo de
+texto. Nos modos individuais, `concordam` vale `null` e a decisão traz o nome e
+a confiança do único modelo usado.

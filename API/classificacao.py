@@ -45,12 +45,18 @@ class Predicao(BaseModel):
     probabilidades: dict[str, float]
 
 
+class Decisao(BaseModel):
+    concordam: bool | None
+    classe_indicada: str
+    decisao: str
+    confianca: float
+
+
 class Resultado(BaseModel):
     modo: Modo
-    classe_indicada: str | None = None
+    resultado: Decisao
     texto: Predicao | None = None
     imagem: Predicao | None = None
-    concordam: bool | None = None
 
 
 class EntradaJson(BaseModel):
@@ -208,7 +214,7 @@ def saude():
     return {"status": "ok"}
 
 
-@app.post("/classificarArquivo", response_model=Resultado, response_model_exclude_none=True)
+@app.post("/classificarArquivo", response_model=Resultado, response_model_exclude_unset=True)
 def classificar_arquivo(
     arquivo: UploadFile = File(description="Imagem do documento"),
     modo: Modo = Form(default="ambos"),
@@ -217,25 +223,38 @@ def classificar_arquivo(
     return classificar_imagem(imagem, modo)
 
 
-@app.post("/classificar", response_model=Resultado, response_model_exclude_none=True)
+@app.post("/classificar", response_model=Resultado, response_model_exclude_unset=True)
 def classificar(entrada: EntradaJson):
     imagem = imagem_da_entrada(url=entrada.url, base64_imagem=entrada.base64)
     return classificar_imagem(imagem, entrada.modo)
 
 
 def classificar_imagem(imagem, modo):
-    resposta = Resultado(modo=modo)
+    predicoes: dict[str, Predicao] = {}
     try:
         with _INFERENCIA_LOCK:
             if modo in ("texto", "ambos"):
-                resposta.texto = prever_texto(imagem)
+                predicoes["texto"] = prever_texto(imagem)
             if modo in ("imagem", "ambos"):
-                resposta.imagem = prever_imagem(imagem)
+                predicoes["imagem"] = prever_imagem(imagem)
     except (FileNotFoundError, ImportError) as erro:
         raise HTTPException(503, "Modelo ou dependência indisponível. Confira a instalação.") from erro
-    predicoes = [pred for pred in (resposta.texto, resposta.imagem) if pred is not None]
-    if predicoes:
-        resposta.classe_indicada = max(predicoes, key=lambda pred: pred.confianca).classe
-    if resposta.texto is not None and resposta.imagem is not None:
-        resposta.concordam = resposta.texto.classe == resposta.imagem.classe
-    return resposta
+
+    concordam = None
+    if len(predicoes) == 2:
+        concordam = predicoes["texto"].classe == predicoes["imagem"].classe
+
+    indicada = max(predicoes.values(), key=lambda predicao: predicao.confianca)
+    confianca = indicada.confianca
+    if concordam:
+        confianca = (predicoes["texto"].confianca + predicoes["imagem"].confianca) / 2
+    return Resultado(
+        modo=modo,
+        resultado=Decisao(
+            concordam=concordam,
+            classe_indicada=indicada.classe,
+            decisao="ambos" if concordam else indicada.modelo,
+            confianca=confianca,
+        ),
+        **predicoes,
+    )
