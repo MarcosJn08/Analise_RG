@@ -58,6 +58,8 @@ def separar_dataset(pasta=DATASET, seed=42):
     lidos = {}
 
     for rotulo, subpasta in enumerate(PASTAS):
+        if subpasta == "RG_old" and not (pasta / subpasta).is_dir():
+            subpasta = "Old_RG"
         arquivos, hashes = [], []
         for caminho in sorted((pasta / subpasta).rglob("*")):
             if not caminho.is_file() or caminho.suffix.lower() not in EXTENSOES:
