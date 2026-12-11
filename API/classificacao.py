@@ -43,6 +43,7 @@ class Predicao(BaseModel):
     classe: str
     confianca: float
     probabilidades: dict[str, float]
+    mapa_calor_base64: str | None = None
 
 
 class Decisao(BaseModel):
@@ -144,13 +145,14 @@ def imagem_da_entrada(url=None, base64_imagem=None):
     return abrir_imagem_bytes(decodificar_base64(base64_imagem))
 
 
-def resultado_predicao(nome, probs):
+def resultado_predicao(nome, probs, mapa_calor_base64=None):
     melhor = int(np.argmax(probs))
     return Predicao(
         modelo=nome,
         classe=CLASSES[melhor],
         confianca=float(probs[melhor]),
         probabilidades=dict(zip(CLASSES, map(float, probs))),
+        mapa_calor_base64=mapa_calor_base64,
     )
 
 
@@ -195,18 +197,46 @@ def carregar_modelo_imagem():
     if nome not in {"MobileNetV2", "EfficientNetB0"} or relatorio["classes"] != list(CLASSES):
         raise ValueError("O relatório de visão não corresponde aos modelos e classes da API.")
     modelo = keras.models.load_model(PASTA_MODELOS / f"{nome}.keras", compile=False)
-    return nome, modelo
+    mapas = modelo.get_layer("classificador").input
+    modelo_cam = keras.Model(modelo.input, [mapas, modelo.output])
+    return nome, modelo, modelo_cam
+
+
+def gerar_mapa_calor_base64(imagem, calor):
+    import cv2
+
+    miniatura = imagem.copy()
+    miniatura.thumbnail((480, 480), Image.Resampling.BILINEAR)
+    base_rgb = np.asarray(miniatura, dtype=np.float32)
+    calor_u8 = np.clip(calor * 255.0, 0, 255).astype(np.uint8)
+    calor_redim = cv2.resize(calor_u8, miniatura.size, interpolation=cv2.INTER_LINEAR)
+    mapa_rgb = cv2.cvtColor(cv2.applyColorMap(calor_redim, cv2.COLORMAP_JET), cv2.COLOR_BGR2RGB)
+    sobreposto = np.clip(0.55 * base_rgb + 0.45 * mapa_rgb.astype(np.float32), 0, 255).astype(np.uint8)
+    buffer = BytesIO()
+    Image.fromarray(sobreposto).save(buffer, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def prever_imagem(imagem):
     import tensorflow as tf
 
-    nome, modelo = carregar_modelo_imagem()
+    nome, modelo, modelo_cam = carregar_modelo_imagem()
     altura, largura = modelo.input_shape[1:3]
     pixels = redimensionar(imagem, altura, largura)
-    logits = modelo(pixels[None, ...], training=False)
+    entrada = tf.convert_to_tensor(pixels[None, ...], dtype=tf.float32)
+    with tf.GradientTape() as tape:
+        tape.watch(entrada)
+        ativacoes, logits = modelo_cam(entrada, training=False)
+        classe_prevista = int(tf.argmax(logits[0]).numpy())
+        pontuacao = logits[0, classe_prevista]
+
+    gradientes = tape.gradient(pontuacao, ativacoes)
+    pesos = tf.reduce_mean(gradientes, axis=(0, 1, 2))
+    calor = tf.nn.relu(tf.reduce_sum(ativacoes[0] * pesos, axis=-1))
+    calor = tf.math.divide_no_nan(calor, tf.reduce_max(calor)).numpy()
     probs = tf.nn.softmax(logits, axis=-1).numpy()[0]
-    return resultado_predicao(nome, probs)
+    mapa_base64 = gerar_mapa_calor_base64(imagem, calor)
+    return resultado_predicao(nome, probs, mapa_calor_base64=mapa_base64)
 
 
 @app.get("/saude")
