@@ -70,10 +70,10 @@ def mostrar_gradcam(modelo, x, y, probs, indices, detalhes=False):
         regioes.append({"amostra": int(indice), "real": real, "predito": predito, "regiao": regiao})
         linha[0].imshow(imagem)
         linha[0].set_title(f"Real: {real}")
-        linha[1].imshow(calor, cmap="magma", vmin=0, vmax=1)
+        linha[1].imshow(calor, cmap="jet", vmin=0, vmax=1)
         linha[1].set_title(f"Mapa: {regiao}")
         linha[2].imshow(imagem)
-        linha[2].imshow(calor, cmap="magma", vmin=0, vmax=1, alpha=0.55 * calor)
+        linha[2].imshow(calor, cmap="jet", vmin=0, vmax=1, alpha=0.45)
         linha[2].set_title(f"{predito} ({probs[indice, previsto]:.1%})")
         for eixo in linha:
             eixo.axis("off")
