@@ -70,7 +70,7 @@ Use `multipart/form-data`. O campo `arquivo` aceita JPEG, PNG, WebP ou BMP, até
 | --- | --- |
 | `texto` | Extrai termos da imagem pelo OCR e usa o XGBoost. |
 | `imagem` | Usa os pixels da imagem com a rede escolhida na validação. |
-| `ambos` | Devolve as duas predições e o campo booleano `concordam`. |
+| `ambos` | Devolve as duas predições e indica a concordância em `resultado.concordam`. |
 
 Cada predição inclui `modelo`, `classe`, `confianca` e as `probabilidades` das três classes. O valor de confiança vai de 0 a 1. Arquivo acima do limite retorna HTTP 413, imagem inválida retorna 415, modo inválido ou arquivo ausente retorna 422, e modelo ou dependência ausente retorna 503.
 

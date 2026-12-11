@@ -12,7 +12,7 @@ PROJETO = Path(__file__).resolve().parent.parent
 DATASET = PROJETO / "Dataset" / "Dataset_Filtrado"
 PASTA_MODELOS = PROJETO / "Visao" / "modelos"
 CLASSES = ("Invalidos", "RG_Antigo", "RG_novo")
-PASTAS = ("Invalido", "RG_old", "RG_new")
+PASTAS = ("Invalido", "Old_RG", "RG_new")
 EXTENSOES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
