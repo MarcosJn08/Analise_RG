@@ -12,7 +12,7 @@ PROJETO = Path(__file__).resolve().parent.parent
 DATASET = PROJETO / "Dataset" / "Dataset_Filtrado"
 PASTA_MODELOS = PROJETO / "Visao" / "modelos"
 CLASSES = ("Invalidos", "RG_Antigo", "RG_novo")
-PASTAS = ("Invalido", "RG_old", "RG_new")
+PASTAS = ("Invalido", "Old_RG", "RG_new")
 EXTENSOES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 
 
@@ -58,8 +58,6 @@ def separar_dataset(pasta=DATASET, seed=42):
     lidos = {}
 
     for rotulo, subpasta in enumerate(PASTAS):
-        if subpasta == "RG_old" and not (pasta / subpasta).is_dir():
-            subpasta = "Old_RG"
         arquivos, hashes = [], []
         for caminho in sorted((pasta / subpasta).rglob("*")):
             if not caminho.is_file() or caminho.suffix.lower() not in EXTENSOES:
